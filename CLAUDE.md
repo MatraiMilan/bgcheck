@@ -10,16 +10,18 @@ node index.js    # equivalent
 node build.js    # regenerate dashboard/index.html from existing snapshots
 ```
 
-There are no tests. The dashboard is hosted at https://matraimilan.github.io/bgcheck (auto-deployed via GitHub Actions to GitHub Pages).
+`npm test` runs the crawler unit tests (`index.test.js`, no network). `node index.js --dry-run` crawls the live site and prints the diff without writing anything.
+
+The dashboard is hosted at https://matraimilan.github.io/bgcheck (auto-deployed via GitHub Actions to GitHub Pages).
 
 ## What this does
 
 A Node.js ESM scraper (`index.js`) + static dashboard generator (`build.js`) for tracking beer prices on `beergourmet.hu`.
 
 **Crawl flow (`index.js`):**
-1. Fetches the clearance page and parses product items from `.item > .item-wrapper > a` via the `data-wnd_product_item_data` JSON attribute. Deduplicates by product ID (the page contains duplicates).
+1. Crawls the fixed promo pages plus any promo pages discovered by keyword from `sitemap.xml` and the home page links. Parses product items from `.item > .item-wrapper > a` via the `data-wnd_product_item_data` JSON attribute. Fixed pages keep every product; discovered pages keep only products with a promo label or a higher original price. Products repeated by ID or name are merged: in stock first, then active promo, then cheapest. If any page fails to load, the crawl aborts without a snapshot (404/410 pages are skipped).
 2. Reads the latest snapshot from `data/snapshots/` as previous state (empty array on first run).
-3. Diffs previous vs. current: added/removed items, price changes, newly out-of-stock (Hungarian: *Nincs raktáron*).
+3. Diffs previous vs. current: added/removed items, price changes, newly out-of-stock (Hungarian: *Nincs raktáron*), back in stock.
 4. If any diff: prunes snapshots older than 6 months, saves a timestamped snapshot to `data/snapshots/`, and rebuilds the dashboard.
 
 **Dashboard flow (`build.js`):**
@@ -44,7 +46,7 @@ Each product card shows exactly one badge, determined by this priority order:
 
 | State | Badge | Condition |
 |---|---|---|
-| `removed` | Törölve | Product disappeared from the website |
+| `removed` | Törölve | Product is no longer on any crawled promo page (it may still be sold at full price) |
 | `out` | Elfogyott | Latest snapshot is out of stock |
 | `new` | Új | First time ever seen (history.length === 1) |
 | `back` | Újra elérhető | Previous snapshot was out of stock, now in stock |
@@ -56,7 +58,10 @@ Each product card shows exactly one badge, determined by this priority order:
 
 | Constant | Purpose |
 |---|---|
-| `fetchPath` | URL path to scrape — change this to target a different page |
+| `fixedPaths` | Promo pages that are always crawled, even if nothing links to them |
+| `excludedPaths` | Pages to ignore even if discovery finds them |
+| `promoPagePattern` | Keywords that identify promo pages by path or link text |
+| `promoLabelPattern` | Product labels that mark an active promo |
 | `itemDataAttribute` | HTML attribute name holding JSON product data |
 | `outOfStockText` | Hungarian string used to detect out-of-stock state |
 
