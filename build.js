@@ -297,8 +297,9 @@ const getState = p => {
 const inCount  = all.filter(p => getState(p) === 'in' || getState(p) === 'back').length;
 const outCount = all.filter(p => getState(p) === 'out' || getState(p) === 'removed').length;
 const newCount = all.filter(p => getState(p) === 'new').length;
+const chkDefaults = { 'chk-in': true, 'chk-out': false, 'chk-new': true };
 const statCheck = (id, label, count) =>
-  '<label class="stat-check' + (count === 0 ? ' disabled' : '') + '"><input type="checkbox" id="' + id + '"' + (count === 0 ? ' disabled' : ' checked') + '> ' + label + ': <strong>' + count + '</strong></label>';
+  '<label class="stat-check' + (count === 0 ? ' disabled' : '') + '"><input type="checkbox" id="' + id + '"' + (count === 0 ? ' disabled' : chkDefaults[id] ? ' checked' : '') + '> ' + label + ': <strong>' + count + '</strong></label>';
 document.getElementById('stats').innerHTML =
   '<div class="stats-total">Összesen: <strong>' + all.length + '</strong></div>' +
   '<div class="stats-row">' +
@@ -391,7 +392,8 @@ const applyFilters = () => {
   const q = document.getElementById('search').value.toLowerCase().trim();
   const lo = parseInt(pmin.value), hi = parseInt(pmax.value);
   const showIn  = document.getElementById('chk-in')?.checked ?? true;
-  const showOut = document.getElementById('chk-out')?.checked ?? true;
+  // Searching also covers sold-out products, even when they are filtered out
+  const showOut = q !== '' || (document.getElementById('chk-out')?.checked ?? true);
   const showNew = document.getElementById('chk-new')?.checked ?? true;
   const section = cselValue;
   document.querySelectorAll('.card').forEach(card => {
@@ -816,6 +818,10 @@ diffListEl.addEventListener('click', e => {
   const card = document.querySelector('.card[data-id="' + productId + '"]');
   closeDiffModal();
   if (!card) return;
+  if (card.classList.contains('hidden') && ['out', 'removed'].includes(card.dataset.state)) {
+    document.getElementById('chk-out').checked = true;
+    applyFilters();
+  }
   clearSpotlight();
   const ovl = document.createElement('div');
   ovl.id = 'spotlight-overlay';
@@ -875,7 +881,7 @@ toolbarChevron.addEventListener('click', () => {
 
 const resetFab = document.getElementById('reset-fab');
 
-const chkDirty = id => { const el = document.getElementById(id); return !!el && !el.disabled && !el.checked; };
+const chkDirty = id => { const el = document.getElementById(id); return !!el && !el.disabled && el.checked !== chkDefaults[id]; };
 const isFiltersDirty = () =>
   parseInt(pmin.value) !== globalMin ||
   parseInt(pmax.value) !== globalMax ||
@@ -899,7 +905,7 @@ resetFab.addEventListener('click', () => {
   pmaxVal.value = fmt(globalMax);
   updateRangeFill();
   document.getElementById('search').value = '';
-  ['chk-in','chk-out','chk-new'].forEach(id => { const el = document.getElementById(id); if (el) el.checked = true; });
+  Object.entries(chkDefaults).forEach(([id, on]) => { const el = document.getElementById(id); if (el && !el.disabled) el.checked = on; });
   cselValue = '';
   cselLabel.textContent = 'Minden kategória';
   cselList.querySelectorAll('.csel-option').forEach(o => o.classList.toggle('selected', o.dataset.value === ''));
@@ -921,6 +927,8 @@ const updateScrollTopFab = () => {
 };
 
 window.addEventListener('scroll', updateScrollTopFab, { passive: true });
+
+applyFilters();
 
 scrollTopFab.addEventListener('click', () => {
   window.scrollTo({ top: 0, behavior: 'smooth' });
